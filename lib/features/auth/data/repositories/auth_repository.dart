@@ -1,0 +1,271 @@
+// lib/features/auth/data/repositories/auth_repository.dart
+
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../../core/constants/app_constants.dart';
+import '../../domain/entities/profil.dart';
+
+class AuthFailure implements Exception {
+  final String pesan;
+  const AuthFailure(this.pesan);
+  @override
+  String toString() => pesan;
+}
+
+class AuthRepository {
+  AuthRepository(this._client);
+
+  final SupabaseClient _client;
+
+  User? get user => _client.auth.currentUser;
+  Session? get session => _client.auth.currentSession;
+
+  // ------------------------------------------------------------
+  // LOGIN
+  // ------------------------------------------------------------
+
+  /// Login masyarakat memakai NIK (dipetakan ke email sintetis).
+  Future<void> loginNik({
+    required String nik,
+    required String password,
+  }) =>
+      _login(AppConstants.emailDariNik(nik), password);
+
+  /// Login pegawai / admin OPD / KOMINFO memakai email dinas.
+  Future<void> loginEmail({
+    required String email,
+    required String password,
+  }) =>
+      _login(email.trim(), password);
+
+  Future<void> _login(String email, String password) async {
+    try {
+      final res = await _client.auth
+          .signInWithPassword(email: email, password: password);
+      if (res.user == null) {
+        throw const AuthFailure('Login gagal, coba lagi.');
+      }
+      await _catatLogin(res.user!.id);
+    } on AuthApiException catch (e) {
+      throw AuthFailure(_terjemahkan(e));
+    }
+  }
+
+  Future<void> _catatLogin(String id) async {
+    try {
+      await _client
+          .from('profiles')
+          .update({'last_login_at': DateTime.now().toIso8601String()})
+          .eq('id', id);
+    } catch (_) {
+      // bukan kegagalan kritis
+    }
+  }
+
+  // ------------------------------------------------------------
+  // GOOGLE SIGN-IN
+  // Dipakai untuk login maupun pendaftaran — keduanya satu aksi yang sama.
+  // Bila akun baru, trigger handle_new_user() membuat baris profiles dengan
+  // nik kosong; pengguna akan diarahkan router ke pelengkapan data (NIK dkk).
+  // ------------------------------------------------------------
+
+  Future<void> signInWithGoogle() async {
+    try {
+      final google = GoogleSignIn(
+        serverClientId: AppConstants.googleWebClientId,
+        scopes: const ['email', 'profile'],
+      );
+      final akun = await google.signIn();
+      if (akun == null) {
+        throw const AuthFailure('Masuk dengan Google dibatalkan.');
+      }
+      final auth = await akun.authentication;
+      final idToken = auth.idToken;
+      if (idToken == null) {
+        throw const AuthFailure(
+          'Google tidak mengembalikan token. Coba lagi.',
+        );
+      }
+      final res = await _client.auth.signInWithIdToken(
+        provider: OAuthProvider.google,
+        idToken: idToken,
+        accessToken: auth.accessToken,
+      );
+      if (res.user == null) {
+        throw const AuthFailure('Masuk dengan Google gagal, coba lagi.');
+      }
+      await _catatLogin(res.user!.id);
+    } on AuthApiException catch (e) {
+      throw AuthFailure(_terjemahkan(e));
+    } on AuthFailure {
+      rethrow;
+    } catch (_) {
+      throw const AuthFailure('Masuk dengan Google gagal, coba lagi.');
+    }
+  }
+
+  /// Melengkapi data warga (NIK dkk.) setelah masuk lewat Google, di mana
+  /// baris profiles sudah ada (dibuat trigger) tetapi nik masih kosong.
+  Future<void> lengkapiDataWarga({
+    required String nik,
+    String? jenisKelamin,
+    DateTime? tanggalLahir,
+    String? noHp,
+    String? alamat,
+    String? rt,
+    String? rw,
+    String? kecamatanId,
+    String? desaId,
+    String? pekerjaanId,
+    String? pekerjaanLain,
+  }) async {
+    final id = _client.auth.currentUser?.id;
+    if (id == null) throw const AuthFailure('Sesi tidak ditemukan.');
+
+    if (await nikTerdaftar(nik)) {
+      throw const AuthFailure(
+        'NIK ini sudah terdaftar. Hubungi admin bila ini milik Anda.',
+      );
+    }
+
+    try {
+      await _client.from('profiles').update({
+        'nik': nik.trim(),
+        'jenis_kelamin': ?jenisKelamin,
+        if (tanggalLahir != null)
+          'tanggal_lahir': tanggalLahir.toIso8601String().substring(0, 10),
+        if (noHp != null && noHp.isNotEmpty) 'no_hp': noHp.trim(),
+        if (alamat != null && alamat.isNotEmpty) 'alamat': alamat.trim(),
+        if (rt != null && rt.isNotEmpty) 'rt': rt.trim(),
+        if (rw != null && rw.isNotEmpty) 'rw': rw.trim(),
+        'kecamatan_id': ?kecamatanId,
+        'desa_id': ?desaId,
+        'pekerjaan_id': ?pekerjaanId,
+        if (pekerjaanLain != null && pekerjaanLain.isNotEmpty)
+          'pekerjaan_lain': pekerjaanLain.trim(),
+      }).eq('id', id);
+    } on PostgrestException catch (e) {
+      if (e.code == '23505') {
+        throw const AuthFailure('NIK ini sudah terdaftar.');
+      }
+      throw AuthFailure(e.message);
+    }
+  }
+
+  // ------------------------------------------------------------
+  // REGISTRASI MASYARAKAT
+  // ------------------------------------------------------------
+
+  /// True bila NIK sudah dipakai akun lain.
+  Future<bool> nikTerdaftar(String nik) async {
+    final hasil = await _client.rpc(
+      'cek_nik_terdaftar',
+      params: {'p_nik': nik.trim()},
+    );
+    return hasil == true;
+  }
+
+  Future<void> registerMasyarakat({
+    required String nik,
+    required String password,
+    required String namaLengkap,
+    String? jenisKelamin,
+    DateTime? tanggalLahir,
+    String? noHp,
+    String? alamat,
+    String? rt,
+    String? rw,
+    String? kecamatanId,
+    String? desaId,
+    String? pekerjaanId,
+    String? pekerjaanLain,
+  }) async {
+    if (await nikTerdaftar(nik)) {
+      throw const AuthFailure(
+        'NIK ini sudah terdaftar. Silakan masuk atau hubungi admin.',
+      );
+    }
+
+    try {
+      final res = await _client.auth.signUp(
+        email: AppConstants.emailDariNik(nik),
+        password: password,
+        data: {
+          'role': 'masyarakat',
+          'nik': nik.trim(),
+          'nama_lengkap': namaLengkap.trim(),
+          'jenis_kelamin': ?jenisKelamin,
+          if (tanggalLahir != null)
+            'tanggal_lahir': tanggalLahir.toIso8601String().substring(0, 10),
+          if (noHp != null && noHp.isNotEmpty) 'no_hp': noHp.trim(),
+          if (alamat != null && alamat.isNotEmpty) 'alamat': alamat.trim(),
+          if (rt != null && rt.isNotEmpty) 'rt': rt.trim(),
+          if (rw != null && rw.isNotEmpty) 'rw': rw.trim(),
+          'kecamatan_id': ?kecamatanId,
+          'desa_id': ?desaId,
+          'pekerjaan_id': ?pekerjaanId,
+          if (pekerjaanLain != null && pekerjaanLain.isNotEmpty)
+            'pekerjaan_lain': pekerjaanLain.trim(),
+        },
+      );
+
+      if (res.session == null) {
+        throw const AuthFailure(
+          'Akun dibuat, tetapi sesi belum aktif. Nonaktifkan "Confirm email" '
+          'pada Supabase Auth agar login NIK langsung berjalan.',
+        );
+      }
+    } on AuthApiException catch (e) {
+      throw AuthFailure(_terjemahkan(e));
+    }
+  }
+
+  // ------------------------------------------------------------
+  // PROFIL
+  // ------------------------------------------------------------
+
+  Future<Profil?> ambilProfil() async {
+    final id = _client.auth.currentUser?.id;
+    if (id == null) return null;
+    final row = await _client
+        .from('profiles')
+        .select(Profil.kolomSelect)
+        .eq('id', id)
+        .maybeSingle();
+    return row == null ? null : Profil.fromMap(row);
+  }
+
+  Future<void> simpanFcmToken(String token) async {
+    final id = _client.auth.currentUser?.id;
+    if (id == null) return;
+    await _client.from('profiles').update({'fcm_token': token}).eq('id', id);
+  }
+
+  Future<void> logout() => _client.auth.signOut();
+
+  Future<void> gantiPassword(String passwordBaru) =>
+      _client.auth.updateUser(UserAttributes(password: passwordBaru));
+
+  // ------------------------------------------------------------
+  String _terjemahkan(AuthApiException e) {
+    final pesan = e.message.toLowerCase();
+    if (pesan.contains('invalid login credentials')) {
+      return 'NIK/email atau kata sandi salah.';
+    }
+    if (pesan.contains('already registered') ||
+        pesan.contains('already been registered')) {
+      return 'Akun dengan NIK/email ini sudah terdaftar.';
+    }
+    if (pesan.contains('email not confirmed')) {
+      return 'Akun belum dikonfirmasi. Hubungi admin KOMINFO.';
+    }
+    if (pesan.contains('password should be at least')) {
+      return 'Kata sandi minimal 6 karakter.';
+    }
+    if (pesan.contains('rate limit') || pesan.contains('too many')) {
+      return 'Terlalu banyak percobaan. Coba lagi beberapa saat lagi.';
+    }
+    return e.message;
+  }
+}
