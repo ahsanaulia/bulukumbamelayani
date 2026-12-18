@@ -160,6 +160,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     const SizedBox(height: 24),
 
                     ElevatedButton(
+                      // PENANDA SEMENTARA: warna oranye utk cek build baru
+                      // sudah ke-deploy. Kembalikan ke default sesudah ok.
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.orange,
+                      ),
                       onPressed: sedangProses ? null : _masuk,
                       child: sedangProses
                           ? const SizedBox(
