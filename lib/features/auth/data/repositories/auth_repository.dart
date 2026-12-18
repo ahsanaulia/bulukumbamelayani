@@ -72,15 +72,38 @@ class AuthRepository {
   // ------------------------------------------------------------
 
   Future<void> signInWithGoogle() async {
+    // WEB: google_sign_in_web (GIS) kerap gagal mengembalikan idToken
+    // (null) akibat perubahan FedCM/Google Identity Services di browser.
+    // Jadi di web kita pakai alur redirect OAuth bawaan Supabase
+    // (signInWithOAuth) yang lebih stabil -- tidak lewat google_sign_in
+    // sama sekali. Browser akan pindah ke halaman Google lalu kembali;
+    // sesi otomatis terbentuk saat app memuat ulang (PKCE, lihat main.dart).
+    if (kIsWeb) {
+      try {
+        final ok = await _client.auth.signInWithOAuth(
+          OAuthProvider.google,
+          redirectTo: Uri.base.origin,
+        );
+        if (!ok) {
+          throw const AuthFailure('Gagal membuka halaman masuk Google.');
+        }
+      } on AuthApiException catch (e) {
+        throw AuthFailure(_terjemahkan(e));
+      } on AuthFailure {
+        rethrow;
+      } catch (e, st) {
+        // ignore: avoid_print
+        print('signInWithGoogle(web) error: ${e.runtimeType}: $e\n$st');
+        throw AuthFailure('Masuk dengan Google gagal: $e');
+      }
+      return;
+    }
+
+    // ANDROID/iOS: alur native google_sign_in + signInWithIdToken,
+    // ini sudah terbukti jalan -- tidak diubah.
     try {
       final google = GoogleSignIn(
-        // Web (GIS) butuh clientId untuk inisialisasi SDK-nya sendiri.
-        // serverClientId TIDAK didukung di web (google_sign_in_web
-        // melempar assertion error kalau diisi) -- hanya dipakai di
-        // Android/iOS. Nilainya sama (googleWebClientId) sehingga
-        // audience idToken tetap konsisten dan bisa diverifikasi Supabase.
-        clientId: kIsWeb ? AppConstants.googleWebClientId : null,
-        serverClientId: kIsWeb ? null : AppConstants.googleWebClientId,
+        serverClientId: AppConstants.googleWebClientId,
         scopes: const ['email', 'profile'],
       );
       final akun = await google.signIn();
