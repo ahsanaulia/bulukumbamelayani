@@ -160,11 +160,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     const SizedBox(height: 24),
 
                     ElevatedButton(
-                      // PENANDA SEMENTARA: warna oranye utk cek build baru
-                      // sudah ke-deploy. Kembalikan ke default sesudah ok.
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.orange,
-                      ),
                       onPressed: sedangProses ? null : _masuk,
                       child: sedangProses
                           ? const SizedBox(
@@ -214,6 +209,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           child: const Text('Daftar sekarang'),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 4),
+                    Center(
+                      child: TextButton(
+                        onPressed: sedangProses
+                            ? null
+                            : () => context.push(AppRoutes.registerPegawai),
+                        child: const Text(
+                          'Untuk Pegawai OPD silahkan klik untuk register',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12.5),
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 4),
                     const Padding(

@@ -27,7 +27,22 @@ class ProfilNotifier extends AsyncNotifier<Profil?> {
     ref.watch(authStateProvider);
     final repo = ref.watch(authRepositoryProvider);
     if (repo.user == null) return null;
-    return repo.ambilProfil();
+    var profil = await repo.ambilProfil();
+
+    // Pendaftaran mandiri pegawai: bila pengguna tadi menekan "Daftar
+    // dengan Google" di layar Pegawai OPD, tandai permohonannya sekarang
+    // (sekali saja) -- lihat AuthRepository.tandaiNiatDaftarPegawai().
+    if (profil != null &&
+        profil.role == AppRole.masyarakat &&
+        profil.statusPegawai == null) {
+      final adaNiat = await repo.cekDanBersihkanNiatDaftarPegawai();
+      if (adaNiat) {
+        await repo.ajukanSebagaiPegawai();
+        profil = await repo.ambilProfil();
+      }
+    }
+
+    return profil;
   }
 
   Future<void> muatUlang() async {
@@ -110,6 +125,17 @@ class GoogleSignInController extends AutoDisposeAsyncNotifier<void> {
     state = await AsyncValue.guard(
       () => ref.read(authRepositoryProvider).signInWithGoogle(),
     );
+    return !state.hasError;
+  }
+
+  /// Dipakai layar "Daftar Pegawai OPD" -- sama seperti [masuk], hanya
+  /// menandai niat daftar sebagai pegawai sebelum memicu Google sign-in
+  /// (lihat AuthRepository.tandaiNiatDaftarPegawai & ProfilNotifier.build).
+  Future<bool> masukSebagaiPegawai() async {
+    final repo = ref.read(authRepositoryProvider);
+    await repo.tandaiNiatDaftarPegawai();
+    state = const AsyncValue.loading();
+    state = await AsyncValue.guard(() => repo.signInWithGoogle());
     return !state.hasError;
   }
 }

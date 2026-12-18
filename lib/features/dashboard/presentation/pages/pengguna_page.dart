@@ -24,15 +24,17 @@ class PenggunaPage extends ConsumerStatefulWidget {
 
 class _PenggunaPageState extends ConsumerState<PenggunaPage>
     with SingleTickerProviderStateMixin {
-  late final TabController _tab = TabController(
-    length: 2,
-    vsync: this,
-    initialIndex: widget.tabAwal,
-  );
+  late final TabController _tab;
 
   @override
   void initState() {
     super.initState();
+    final akuAdminUtama = ref.read(roleProvider) == AppRole.adminUtama;
+    _tab = TabController(
+      length: akuAdminUtama ? 3 : 2,
+      vsync: this,
+      initialIndex: widget.tabAwal,
+    );
     _tab.addListener(() {
       if (mounted) setState(() {});
     });
@@ -56,6 +58,8 @@ class _PenggunaPageState extends ConsumerState<PenggunaPage>
       );
     }
 
+    final akuAdminUtama = role == AppRole.adminUtama;
+
     return Scaffold(
       backgroundColor: AppTheme.latar,
       appBar: AppBar(
@@ -65,18 +69,24 @@ class _PenggunaPageState extends ConsumerState<PenggunaPage>
           indicatorColor: Colors.white,
           labelColor: Colors.white,
           unselectedLabelColor: Colors.white70,
-          tabs: const [
-            Tab(text: 'Akun Internal'),
-            Tab(text: 'Verifikasi Masyarakat'),
+          isScrollable: akuAdminUtama,
+          tabs: [
+            const Tab(text: 'Akun Internal'),
+            const Tab(text: 'Verifikasi Masyarakat'),
+            if (akuAdminUtama) const Tab(text: 'Permohonan Pegawai'),
           ],
         ),
       ),
       body: TabBarView(
         controller: _tab,
-        children: const [_TabInternal(), _TabMasyarakat()],
+        children: [
+          const _TabInternal(),
+          const _TabMasyarakat(),
+          if (akuAdminUtama) const _TabPermohonanPegawai(),
+        ],
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
-      floatingActionButton: _tab.index == 1
+      floatingActionButton: _tab.index != 0
           ? null
           : FloatingActionButton.extended(
               onPressed: () => _bukaFormAkun(context, ref),
@@ -514,6 +524,232 @@ class _KartuWargaVerifikasi extends ConsumerWidget {
                 : (v) => ref
                     .read(aksiPenggunaProvider.notifier)
                     .setVerifikasi(profil.id, v),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ============================================================
+// TAB 3 — PERMOHONAN PEGAWAI (pendaftaran mandiri via Google)
+// ============================================================
+class _TabPermohonanPegawai extends ConsumerWidget {
+  const _TabPermohonanPegawai();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(permohonanPegawaiProvider);
+
+    return RefreshIndicator(
+      onRefresh: () async => ref.invalidate(permohonanPegawaiProvider),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
+        children: [
+          const Text(
+            'Akun yang mendaftar sendiri lewat tombol "Daftar sebagai '
+            'Pegawai OPD" di aplikasi. Pilih OPD lalu Setujui, atau Tolak '
+            'bila bukan pegawai sah.',
+            style: TextStyle(fontSize: 12.5, color: AppTheme.teksLembut),
+          ),
+          const SizedBox(height: 14),
+          async.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.symmetric(vertical: 50),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            error: (e, _) => PesanKosongMonitor(
+              ikon: Icons.error_outline,
+              judul: 'Gagal memuat data',
+              catatan: pesanPenggunaError(e),
+            ),
+            data: (list) {
+              if (list.isEmpty) {
+                return const PesanKosongMonitor(
+                  ikon: Icons.how_to_reg_outlined,
+                  judul: 'Tidak ada permohonan',
+                  catatan: 'Belum ada pendaftaran pegawai yang menunggu.',
+                );
+              }
+              return Column(
+                children: [
+                  for (final p in list)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _KartuPermohonanPegawai(profil: p),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _KartuPermohonanPegawai extends ConsumerStatefulWidget {
+  const _KartuPermohonanPegawai({required this.profil});
+  final Profil profil;
+
+  @override
+  ConsumerState<_KartuPermohonanPegawai> createState() =>
+      _KartuPermohonanPegawaiState();
+}
+
+class _KartuPermohonanPegawaiState
+    extends ConsumerState<_KartuPermohonanPegawai> {
+  String? _opdId;
+  final _jabatanCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _jabatanCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _setujui() async {
+    if (_opdId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pilih OPD dulu.')),
+      );
+      return;
+    }
+    final ok = await ref.read(aksiPenggunaProvider.notifier).setujuiPegawai(
+          userId: widget.profil.id,
+          opdId: _opdId!,
+          jabatan: _jabatanCtrl.text,
+        );
+    if (!mounted) return;
+    final err = ref.read(aksiPenggunaProvider).error;
+    if (!ok && err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(pesanPenggunaError(err))),
+      );
+    }
+  }
+
+  Future<void> _tolak() async {
+    final ok =
+        await ref.read(aksiPenggunaProvider.notifier).tolakPegawai(widget.profil.id);
+    if (!mounted) return;
+    final err = ref.read(aksiPenggunaProvider).error;
+    if (!ok && err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(pesanPenggunaError(err))),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sedang = ref.watch(aksiPenggunaProvider).isLoading;
+    final opdList = ref.watch(opdListProvider).valueOrNull ?? const [];
+    final profil = widget.profil;
+
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: AppTheme.kartu,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: AppTheme.bayangan,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: AppTheme.primerMuda,
+                backgroundImage: profil.avatarUrl == null
+                    ? null
+                    : NetworkImage(profil.avatarUrl!),
+                child: profil.avatarUrl != null
+                    ? null
+                    : Text(profil.inisial,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.primer)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      profil.namaLengkap,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.teks,
+                      ),
+                    ),
+                    Text(
+                      profil.email ?? '-',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 11.5, color: AppTheme.teksLembut),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            initialValue: _opdId,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'OPD *',
+              isDense: true,
+            ),
+            items: [
+              for (final o in opdList)
+                DropdownMenuItem(value: o.id, child: Text(o.nama)),
+            ],
+            onChanged: sedang ? null : (v) => setState(() => _opdId = v),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _jabatanCtrl,
+            enabled: !sedang,
+            decoration: const InputDecoration(
+              labelText: 'Jabatan (opsional)',
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: sedang ? null : _tolak,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.merah,
+                    side: const BorderSide(color: AppTheme.merah),
+                  ),
+                  child: const Text('Tolak'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton(
+                  onPressed: sedang ? null : _setujui,
+                  child: sedang
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Text('Setujui'),
+                ),
+              ),
+            ],
           ),
         ],
       ),

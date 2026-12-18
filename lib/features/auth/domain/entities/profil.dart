@@ -35,6 +35,7 @@ class Profil {
 
   final bool isActive;
   final bool isVerified;
+  final String? statusPegawai; // null | 'menunggu' | 'disetujui' | 'ditolak'
 
   const Profil({
     required this.id,
@@ -63,6 +64,7 @@ class Profil {
     this.jabatan,
     this.isActive = true,
     this.isVerified = false,
+    this.statusPegawai,
   });
 
   /// Kolom + embed yang diambil dari PostgREST.
@@ -106,6 +108,7 @@ class Profil {
       jabatan: map['jabatan'] as String?,
       isActive: (map['is_active'] as bool?) ?? true,
       isVerified: (map['is_verified'] as bool?) ?? false,
+      statusPegawai: map['status_pegawai'] as String?,
     );
   }
 

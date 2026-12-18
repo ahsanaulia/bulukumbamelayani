@@ -138,6 +138,33 @@ class PenggunaRepository {
       .update({'is_verified': terverifikasi})
       .eq('id', userId);
 
+  // ---------- PERMOHONAN PENDAFTARAN MANDIRI PEGAWAI (lihat migrasi 26/27) ----------
+
+  /// Akun yang mendaftar sendiri lewat "Daftar Pegawai OPD" (Google),
+  /// menunggu disetujui/ditolak admin utama.
+  Future<List<Profil>> permohonanPegawai() async {
+    final rows = await _c
+        .from('profiles')
+        .select(Profil.kolomSelect)
+        .eq('status_pegawai', 'menunggu')
+        .order('created_at', ascending: false);
+    return rows.map<Profil>(Profil.fromMap).toList();
+  }
+
+  Future<void> setujuiPegawai({
+    required String userId,
+    required String opdId,
+    String? jabatan,
+  }) =>
+      _c.rpc('setujui_pegawai', params: {
+        'p_user_id': userId,
+        'p_opd_id': opdId,
+        'p_jabatan': _kosongJadiNull(jabatan),
+      });
+
+  Future<void> tolakPegawai(String userId) =>
+      _c.rpc('tolak_pegawai', params: {'p_user_id': userId});
+
   static String? _kosongJadiNull(String? v) =>
       (v == null || v.trim().isEmpty) ? null : v.trim();
 }
@@ -163,6 +190,11 @@ final penggunaMasyarakatProvider = FutureProvider<List<Profil>>((ref) {
         hanyaBelumVerifikasi: ref.watch(hanyaBelumVerifikasiWargaProvider),
       );
 });
+
+/// Permohonan pendaftaran mandiri pegawai OPD, menunggu disetujui/ditolak.
+final permohonanPegawaiProvider = FutureProvider<List<Profil>>(
+  (ref) => ref.watch(penggunaRepositoryProvider).permohonanPegawai(),
+);
 
 /// Filter daftar akun internal.
 final filterRolePenggunaProvider = StateProvider<AppRole?>((ref) => null);
@@ -196,6 +228,7 @@ class AksiPengguna extends AutoDisposeAsyncNotifier<void> {
     if (!state.hasError) {
       ref.invalidate(penggunaInternalProvider);
       ref.invalidate(penggunaMasyarakatProvider);
+      ref.invalidate(permohonanPegawaiProvider);
     }
     return !state.hasError;
   }
@@ -266,6 +299,21 @@ class AksiPengguna extends AutoDisposeAsyncNotifier<void> {
   Future<bool> setVerifikasi(String userId, bool nilai) => _jalankan(
         () =>
             ref.read(penggunaRepositoryProvider).setVerifikasi(userId, nilai),
+      );
+
+  Future<bool> setujuiPegawai({
+    required String userId,
+    required String opdId,
+    String? jabatan,
+  }) =>
+      _jalankan(() => ref.read(penggunaRepositoryProvider).setujuiPegawai(
+            userId: userId,
+            opdId: opdId,
+            jabatan: jabatan,
+          ));
+
+  Future<bool> tolakPegawai(String userId) => _jalankan(
+        () => ref.read(penggunaRepositoryProvider).tolakPegawai(userId),
       );
 }
 

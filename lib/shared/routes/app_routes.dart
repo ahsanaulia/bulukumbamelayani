@@ -6,9 +6,12 @@ class AppRoutes {
   static const String splash = '/splash';
   static const String login = '/login';
   static const String register = '/register';
+  static const String registerPegawai = '/register-pegawai';
   static const String lengkapiProfil = '/lengkapi-profil';
   static const String lengkapiDataWarga = '/lengkapi-data-warga';
   static const String akunNonaktif = '/akun-nonaktif';
+  static const String menungguVerifikasiPegawai = '/menunggu-verifikasi-pegawai';
+  static const String permohonanPegawaiDitolak = '/permohonan-pegawai-ditolak';
 
   /// Root tiap shell aplikasi.
   static const String masyarakat = '/masyarakat';
@@ -22,6 +25,9 @@ class AppRoutes {
     splash,
     login,
     register,
+    registerPegawai,
     akunNonaktif,
+    menungguVerifikasiPegawai,
+    permohonanPegawaiDitolak,
   ];
 }

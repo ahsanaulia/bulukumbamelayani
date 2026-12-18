@@ -9,6 +9,9 @@ import '../../features/auth/presentation/pages/akun_nonaktif_screen.dart';
 import '../../features/auth/presentation/pages/lengkapi_data_warga_screen.dart';
 import '../../features/auth/presentation/pages/lengkapi_profil_screen.dart';
 import '../../features/auth/presentation/pages/login_screen.dart';
+import '../../features/auth/presentation/pages/menunggu_verifikasi_pegawai_screen.dart';
+import '../../features/auth/presentation/pages/permohonan_pegawai_ditolak_screen.dart';
+import '../../features/auth/presentation/pages/register_pegawai_screen.dart';
 import '../../features/auth/presentation/pages/register_screen.dart';
 import '../../features/auth/presentation/pages/splash_screen.dart';
 import '../../features/auth/presentation/providers/auth_providers.dart';
@@ -76,6 +79,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             : AppRoutes.akunNonaktif;
       }
 
+      // 4a. permohonan pendaftaran mandiri pegawai OPD, menunggu/ditolak admin
+      if (profil.statusPegawai == 'menunggu') {
+        return lokasi == AppRoutes.menungguVerifikasiPegawai
+            ? null
+            : AppRoutes.menungguVerifikasiPegawai;
+      }
+      if (profil.statusPegawai == 'ditolak') {
+        return lokasi == AppRoutes.permohonanPegawaiDitolak
+            ? null
+            : AppRoutes.permohonanPegawaiDitolak;
+      }
+
       // 4b. masuk lewat Google: profiles sudah ada tapi NIK belum diisi
       final nikKosong = profil.role == AppRole.masyarakat &&
           (profil.nik == null || profil.nik!.isEmpty);
@@ -115,6 +130,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.register,
         builder: (_, _) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.registerPegawai,
+        builder: (_, _) => const RegisterPegawaiScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.menungguVerifikasiPegawai,
+        builder: (_, _) => const MenungguVerifikasiPegawaiScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.permohonanPegawaiDitolak,
+        builder: (_, _) => const PermohonanPegawaiDitolakScreen(),
       ),
       GoRoute(
         path: AppRoutes.lengkapiProfil,

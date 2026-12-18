@@ -2,6 +2,7 @@
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/constants/app_constants.dart';
@@ -21,6 +22,36 @@ class AuthRepository {
 
   User? get user => _client.auth.currentUser;
   Session? get session => _client.auth.currentSession;
+
+  // ------------------------------------------------------------
+  // PENDAFTARAN MANDIRI PEGAWAI (via Google, menunggu persetujuan admin)
+  // ------------------------------------------------------------
+  static const _kPenandaDaftarPegawai = 'daftar_sebagai_pegawai';
+
+  /// Dipanggil layar "Daftar Pegawai OPD" SEBELUM memicu Google sign-in,
+  /// supaya setelah redirect kembali (web) atau selesai (Android) aplikasi
+  /// tahu permohonan ini harus ditandai sebagai pegawai, bukan masyarakat
+  /// biasa. Disimpan di penyimpanan lokal karena alur redirect web memutus
+  /// alur async biasa (halaman dimuat ulang).
+  Future<void> tandaiNiatDaftarPegawai() async {
+    final sp = await SharedPreferences.getInstance();
+    await sp.setBool(_kPenandaDaftarPegawai, true);
+  }
+
+  /// Dibaca sekali oleh [ProfilNotifier] setelah sesi terbentuk. Mengembalikan
+  /// true bila penanda ada -- lalu menghapusnya supaya tidak terulang.
+  Future<bool> cekDanBersihkanNiatDaftarPegawai() async {
+    final sp = await SharedPreferences.getInstance();
+    final ada = sp.getBool(_kPenandaDaftarPegawai) ?? false;
+    if (ada) await sp.remove(_kPenandaDaftarPegawai);
+    return ada;
+  }
+
+  /// TIDAK mengubah role -- hanya menandai profil ini sebagai permohonan
+  /// pegawai yang menunggu persetujuan admin (lihat migrasi 26).
+  Future<void> ajukanSebagaiPegawai() async {
+    await _client.rpc('ajukan_sebagai_pegawai');
+  }
 
   // ------------------------------------------------------------
   // LOGIN
