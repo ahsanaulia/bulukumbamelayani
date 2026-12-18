@@ -29,7 +29,7 @@ class AppConstants {
   // di Supabase Auth > Providers > Google.
   // ============================================================
   static const String googleWebClientId =
-      '393542885101-6l6edt14414fe4vll3oni2rkvnu8sadg.apps.googleusercontent.com';
+      '591774065277-h642kpsoqpjl67uvh102a171htlfgs71.apps.googleusercontent.com';
 
   // ============================================================
   // APP CONFIGURATION

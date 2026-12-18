@@ -46,3 +46,5 @@ app.*.map.json
 
 # Kredensial OAuth Google (jangan pernah dikomit)
 /secrets/
+
+client_secret_*.json

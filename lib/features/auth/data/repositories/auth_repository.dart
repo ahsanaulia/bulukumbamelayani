@@ -1,5 +1,6 @@
 // lib/features/auth/data/repositories/auth_repository.dart
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -73,7 +74,13 @@ class AuthRepository {
   Future<void> signInWithGoogle() async {
     try {
       final google = GoogleSignIn(
-        serverClientId: AppConstants.googleWebClientId,
+        // Web (GIS) butuh clientId untuk inisialisasi SDK-nya sendiri.
+        // serverClientId TIDAK didukung di web (google_sign_in_web
+        // melempar assertion error kalau diisi) -- hanya dipakai di
+        // Android/iOS. Nilainya sama (googleWebClientId) sehingga
+        // audience idToken tetap konsisten dan bisa diverifikasi Supabase.
+        clientId: kIsWeb ? AppConstants.googleWebClientId : null,
+        serverClientId: kIsWeb ? null : AppConstants.googleWebClientId,
         scopes: const ['email', 'profile'],
       );
       final akun = await google.signIn();
@@ -100,8 +107,10 @@ class AuthRepository {
       throw AuthFailure(_terjemahkan(e));
     } on AuthFailure {
       rethrow;
-    } catch (_) {
-      throw const AuthFailure('Masuk dengan Google gagal, coba lagi.');
+    } catch (e, st) {
+      // ignore: avoid_print
+      print('signInWithGoogle error: ${e.runtimeType}: $e\n$st');
+      throw AuthFailure('Masuk dengan Google gagal: $e');
     }
   }
 

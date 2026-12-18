@@ -1,3 +1,5 @@
+import org.gradle.api.file.Directory
+
 allprojects {
     repositories {
         google()
@@ -20,9 +22,6 @@ subprojects {
     plugins.withId("com.android.library") {
         extensions.findByType(com.android.build.api.dsl.LibraryExtension::class.java)?.apply {
             compileSdk = 36
-        }
-        extensions.findByType(com.android.build.gradle.BaseExtension::class.java)?.apply {
-            compileSdkVersion(36)
         }
     }
 }
